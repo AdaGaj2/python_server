@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tank Level Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"
+    integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g"
+    crossorigin="anonymous"></script>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #ffffff;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid #dbe7f3;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+
+    .badge.mock {
+      background: #92400e;
+      color: #fde68a;
+    }
+
+    .badge.error {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+
+    .badge.live {
+      background: #14532d;
+      color: #86efac;
+    }
+
+    .badge.ip {
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 400;
+    }
+
+    .status-meta {
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      font-size: 0.8rem;
+      color: #334155;
+    }
+
+    .status-message {
+      color: #334155;
+      font-size: 0.78rem;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 4px;
+    }
+
+    .dot-ok {
+      background: #4ade80;
+      box-shadow: 0 0 6px #4ade80;
+    }
+
+    .dot-err {
+      background: #f87171;
+      box-shadow: 0 0 6px #f87171;
+    }
+
+    main {
+      padding: 28px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(340px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: #ffffff;
+      border: 1px solid #dbe7f3;
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+    }
+
+    .tank-title {
+      font-size: 0.85rem;
+      color: #475569;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .panel-layout {
+      display: grid;
+      grid-template-columns: 130px minmax(220px, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .metric {
+      background: #f8fafc;
+      border: 1px solid #dbe7f3;
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .metric-label {
+      font-size: 0.78rem;
+      color: #475569;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .metric-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #4ade80;
+    }
+
+    .metric-sub {
+      margin-top: 6px;
+      color: #475569;
+      font-size: 0.82rem;
+    }
+
+    .tank-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .tank-shell {
+      width: 90px;
+      height: 220px;
+      border-radius: 22px;
+      border: 1px solid #cbd5e1;
+      background: transparent;
+      overflow: visible;
+      position: relative;
+      box-shadow: inset 0 0 0 1px #e2e8f0;
+    }
+
+    .tank-liquid {
+      position: absolute;
+      inset: 0;
+      border-radius: 22px;
+      background: #eef6ff;
+      overflow: hidden;
+    }
+
+    .tank-segments {
+      position: absolute;
+      inset: 8px;
+      display: grid;
+      grid-template-rows: repeat(10, 1fr);
+      gap: 4px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .tank-segment {
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.18);
+      transition: background-color 0.2s ease;
+    }
+
+    .tank-segment.active {
+      background: linear-gradient(90deg, #22d3ee, #0ea5e9);
+    }
+
+    .tank-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: linear-gradient(180deg, #22d3ee, #0ea5e9 45%, #0284c7);
+      transition: height 0.3s ease;
+    }
+
+    .tank-marker {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      border-top: 1px dashed #94a3b8;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .tank-marker span {
+      position: absolute;
+      left: calc(100% + 8px);
+      top: -8px;
+      color: #64748b;
+      font-size: 0.7rem;
+      letter-spacing: 0.03em;
+    }
+
+    .m25 {
+      bottom: 25%;
+    }
+
+    .m50 {
+      bottom: 50%;
+    }
+
+    .m75 {
+      bottom: 75%;
+    }
+
+    .m100 {
+      bottom: calc(100% - 1px);
+    }
+
+    .tank-percent {
+      font-size: 0.8rem;
+      color: #475569;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 740px) {
+      .panel-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .tank-shell {
+        width: 88%;
+        max-width: 160px;
+        height: 220px;
+      }
+    }
+
+    .chart-box {
+      background: #ffffff;
+      border: 1px solid #dbe7f3;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .chart-box h2 {
+      font-size: 0.85rem;
+      color: #475569;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 1500px) {
+      main {
+        grid-template-columns: repeat(2, minmax(360px, 1fr));
+      }
+    }
+
+    @media (max-width: 1120px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    canvas {
+      width: 100% !important;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.7rem;
+      color: #64748b;
+      padding: 16px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>Tank Level Monitor</h1>
+    <span class="badge ip">{{ plc_ip }}</span>
+    <span
+      class="badge {% if initial_status.mode == 'live' %}live{% elif initial_status.mode == 'error' %}error{% else %}mock{% endif %}"
+      id="plc-badge">
+      {% if initial_status.mode == 'live' %}Live PLC{% elif initial_status.mode == 'error' %}PLC Read Error{% else
+      %}Simulation Mode{% endif %}
+    </span>
+    <div class="status-meta">
+      <span class="status-message" id="status-message">{{ initial_status.message }}</span>
+      <span id="poll-status"><span class="status-dot dot-ok" id="dot"></span>polling…</span>
+    </div>
+  </header>
+
+  <main>
+    {% for tank in tanks %}
+    <section class="panel">
+      {% set tank_idx = loop.index0 %}
+      <div class="tank-title">{{ tank.name }}</div>
+      <div class="panel-layout">
+        <div class="tank-wrap">
+          <div class="tank-shell">
+            <div class="tank-liquid">
+              <div class="tank-segments" id="tank-segments-{{ tank_idx }}">
+                {% for _ in range(10) %}
+                <div class="tank-segment" id="seg-{{ tank_idx }}-{{ loop.index0 }}"></div>
+                {% endfor %}
+              </div>
+              <div class="tank-fill" id="tank-fill-{{ tank_idx }}"></div>
+            </div>
+            <div class="tank-marker m25"><span>25%</span></div>
+            <div class="tank-marker m50"><span>50%</span></div>
+            <div class="tank-marker m75"><span>75%</span></div>
+            <div class="tank-marker m100"><span>100%</span></div>
+          </div>
+          <div class="tank-percent" id="tank-percent-{{ tank_idx }}">0.0% full</div>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-label">Liquid Percent</div>
+            <div class="metric-value" id="percent-value-{{ tank_idx }}">0.0%</div>
+            <div class="metric-sub">Current fill level</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Volume</div>
+            <div class="metric-value" id="volume-value-{{ tank_idx }}">0.0 L</div>
+            <div class="metric-sub">of {{ tank.capacity_liters }} L capacity</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-box" style="margin-top:16px;">
+        <h2>{{ tank.name }} History (last {{ max_points }} samples)</h2>
+        <canvas id="chart-{{ tank_idx }}" height="140"></canvas>
+      </div>
+    </section>
+    {% endfor %}
+  </main>
+
+  <footer>Polling every {{ poll_interval }}ms &nbsp;|&nbsp; python-snap7 / Chart.js</footer>
+
+  <script>
+    const TANKS = {{ tanks | tojson }};
+    const INITIAL_STATUS = {{ initial_status | tojson }};
+    const MAX_POINTS = {{ max_points }};
+    const POLL_MS = {{ poll_interval }};
+
+    const tankUi = TANKS.map((tank, i) => {
+      const labels = [];
+      const percentSeries = [];
+      const volumeSeries = [];
+
+      const chart = new Chart(document.getElementById(`chart-${i}`), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Liquid Percent (%)',
+              data: percentSeries,
+              borderColor: '#38bdf8',
+              backgroundColor: '#38bdf822',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.2,
+              yAxisID: 'yPercent',
+            },
+            {
+              label: 'Volume (L)',
+              data: volumeSeries,
+              borderColor: '#22c55e',
+              backgroundColor: '#22c55e22',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false,
+              tension: 0.2,
+              yAxisID: 'yVolume',
+            },
+          ],
+        },
+        options: {
+          animation: false,
+          responsive: true,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: { ticks: { color: '#475569', maxTicksLimit: 10 }, grid: { color: '#e2e8f0' } },
+            yPercent: {
+              min: 0,
+              max: 100,
+              position: 'left',
+              ticks: {
+                color: '#475569',
+                callback: v => `${v}%`,
+              },
+              grid: { color: '#e2e8f0' }
+            },
+            yVolume: {
+              min: 0,
+              max: Number(tank.capacity_liters ?? 0),
+              position: 'right',
+              ticks: {
+                color: '#475569',
+                callback: v => `${v} L`,
+              },
+              grid: { drawOnChartArea: false }
+            },
+          },
+          plugins: {
+            legend: { labels: { color: '#334155', boxWidth: 14 } },
+          },
+        },
+      });
+
+      return {
+        labels,
+        percentSeries,
+        volumeSeries,
+        chart,
+        percentValue: document.getElementById(`percent-value-${i}`),
+        volumeValue: document.getElementById(`volume-value-${i}`),
+        tankFill: document.getElementById(`tank-fill-${i}`),
+        tankPercent: document.getElementById(`tank-percent-${i}`),
+        tankSegments: Array.from({ length: 10 }, (_, s) => document.getElementById(`seg-${i}-${s}`)),
+      };
+    });
+
+    // --- Polling ---
+    const dot = document.getElementById('dot');
+    const plcBadge = document.getElementById('plc-badge');
+    const statusMessage = document.getElementById('status-message');
+
+    function applyStatus(status) {
+      const mode = status?.mode ?? 'mock';
+      plcBadge.className = `badge ${mode === 'live' ? 'live' : mode === 'error' ? 'error' : 'mock'}`;
+      plcBadge.textContent = mode === 'live' ? 'Live PLC' : mode === 'error' ? 'PLC Read Error' : 'Simulation Mode';
+      statusMessage.textContent = status?.message ?? 'No PLC status available';
+    }
+
+    applyStatus(INITIAL_STATUS);
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/data');
+        if (!res.ok) throw new Error(res.statusText);
+        const data = await res.json();
+        applyStatus(data.status);
+
+        const tanks = Array.isArray(data.tanks) ? data.tanks : [];
+        const ts = new Date().toLocaleTimeString();
+
+        tankUi.forEach((ui, i) => {
+          const tankData = tanks[i] ?? {};
+          ui.labels.push(ts);
+          if (ui.labels.length > MAX_POINTS) ui.labels.shift();
+
+          const percent = Number(tankData.percent ?? 0);
+          const volume = Number(tankData.volume_liters ?? 0);
+          const safePercent = Math.max(0, Math.min(100, percent));
+
+          ui.percentValue.textContent = `${percent.toFixed(1)}%`;
+          ui.volumeValue.textContent = `${volume.toFixed(1)} L`;
+          ui.tankFill.style.height = `${safePercent}%`;
+          ui.tankPercent.textContent = `${percent.toFixed(1)}% full`;
+
+          const activeSegments = Math.round(safePercent / 10);
+          ui.tankSegments.forEach((segment, segmentIdx) => {
+            // segmentIdx 0 is top; fill from bottom for a vertical tank effect.
+            const fromBottomIdx = 9 - segmentIdx;
+            segment.classList.toggle('active', fromBottomIdx < activeSegments);
+          });
+
+          ui.percentSeries.push(percent);
+          ui.volumeSeries.push(volume);
+          if (ui.percentSeries.length > MAX_POINTS) ui.percentSeries.shift();
+          if (ui.volumeSeries.length > MAX_POINTS) ui.volumeSeries.shift();
+
+          ui.chart.update('none');
+        });
+
+        dot.className = 'status-dot dot-ok';
+      } catch (e) {
+        plcBadge.className = 'badge error';
+        plcBadge.textContent = 'UI Poll Error';
+        statusMessage.textContent = e.message || 'Could not fetch dashboard data';
+        dot.className = 'status-dot dot-err';
+        console.error('Poll error:', e);
+      }
+    }
+
+    poll();
+    setInterval(poll, POLL_MS);
+  </script>
+</body>
+
+</html>
